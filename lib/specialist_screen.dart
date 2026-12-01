@@ -5,6 +5,7 @@ import 'auth_screen.dart';
 import 'board_screen.dart';
 import 'owner_specialists.dart';
 import 'theme.dart';
+import 'link_service.dart';
 
 final _db = FirebaseFirestore.instance;
 
@@ -225,29 +226,39 @@ class _SpecialistHomeState extends State<SpecialistHome> {
       context: context,
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
         Future<void> send() async {
-          final e = email.text.trim();
-          final found = await _db.collection('users').where('email', isEqualTo: e).limit(1).get();
-          if (found.docs.isEmpty) return setD(() => msg = 'لا يوجد حساب بهذا البريد');
-          final owner = found.docs.first;
-          if (owner['role'] != 'owner') return setD(() => msg = 'هذا الحساب ليس حساب مستخدم');
-          final exists = await _db.collection('links')
-              .where('specialistUid', isEqualTo: widget.uid)
-              .where('ownerUid', isEqualTo: owner.id).get();
-          if (exists.docs.isNotEmpty) return setD(() => msg = 'تم إرسال طلب لهذا الحساب مسبقًا');
-          await _db.collection('links').add({
-            'specialistUid': widget.uid,
-            'specialistName': widget.me['name'],
-            'ownerUid': owner.id,
-            'ownerName': owner['name'],
-            'status': 'pending',
-            'hiddenWords': [],
-            'createdAt': FieldValue.serverTimestamp(),
-          });
-          if (ctx.mounted) Navigator.pop(ctx);
-          if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('تم إرسال طلب الربط إلى صاحب الحساب')));
-          }
+          final result = await LinkService(_db).send(
+    email: email.text,
+    specialistUid: widget.uid,
+    specialistName: widget.me['name'],
+  );
+
+  if (!ctx.mounted) return;
+
+  switch (result) {
+    case LinkRequestResult.accountNotFound:
+      setD(() => msg = 'لا يوجد حساب بهذا البريد');
+      return;
+
+    case LinkRequestResult.notOwner:
+      setD(() => msg = 'هذا الحساب ليس حساب مستخدم');
+      return;
+
+    case LinkRequestResult.alreadyRequested:
+      setD(() => msg = 'تم إرسال طلب لهذا الحساب مسبقًا');
+      return;
+
+    case LinkRequestResult.sent:
+      Navigator.pop(ctx);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم إرسال طلب الربط إلى صاحب الحساب'),
+          ),
+        );
+      }
+      return;
+  }
+
         }
 
         return AlertDialog(

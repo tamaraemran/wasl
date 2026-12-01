@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'auth_screen.dart';
 import 'theme.dart';
+import 'link_service.dart';
 
 String statusText(String s) {
   if (s == 'pending') return 'بانتظار القبول';
@@ -161,7 +162,12 @@ class OwnerSpecialists extends StatelessWidget {
           SizedBox(
             height: 34,
             child: ElevatedButton(
-              onPressed: () => d.reference.update({'status': 'accepted'}),
+              onPressed: () async {
+               await LinkService(d.reference.firestore).respondToLinkRequest(
+               linkId: d.id,
+               accept: true,
+                );
+               },
               style: ElevatedButton.styleFrom(
                 minimumSize: const Size(70, 34),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
@@ -171,7 +177,12 @@ class OwnerSpecialists extends StatelessWidget {
             ),
           ),
           TextButton(
-            onPressed: () => d.reference.update({'status': 'rejected'}),
+            onPressed: () async {
+             await LinkService(d.reference.firestore).respondToLinkRequest(
+             linkId: d.id,
+             accept: false,
+             );
+             },
             style: TextButton.styleFrom(foregroundColor: muted),
             child: const Text('رفض'),
           ),
