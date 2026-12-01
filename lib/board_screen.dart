@@ -92,7 +92,8 @@ class _Corner extends CustomPainter {
 class BoardScreen extends StatefulWidget {
   final String uid;
   final String name;
-  const BoardScreen({super.key, required this.uid, required this.name});
+  final FirebaseFirestore? db;
+  const BoardScreen({super.key, required this.uid, required this.name, this.db});
   @override
   State<BoardScreen> createState() => _BoardScreenState();
 }
@@ -149,8 +150,10 @@ class _BoardScreenState extends State<BoardScreen> {
     final items = _page == 'home' ? homeBoard : pages[_page]!.$2;
     final title = _page == 'home' ? 'الرئيسية' : pages[_page]!.$1;
     return StreamBuilder<QuerySnapshot>(
-      stream: FirebaseFirestore.instance.collection('links')
-          .where('ownerUid', isEqualTo: widget.uid).snapshots(),
+    stream: (widget.db ?? FirebaseFirestore.instance)
+      .collection('links')
+      .where('ownerUid', isEqualTo: widget.uid)
+      .snapshots(),
       builder: (context, snap) {
         final hidden = <String>{};
         var linked = 0;
