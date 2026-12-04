@@ -136,7 +136,33 @@ class _SpecialistHomeState extends State<SpecialistHome> {
       builder: (context, snap) {
         final all = snap.data?.docs ?? [];
         final linkedCount = all.where((d) => d['status'] == 'accepted').length;
-        final docs = all.where((d) => (d['ownerName'] ?? '').toString().contains(_q)).toList();
+        final docs = all.where((d) {
+        final matchesSearch =
+        (d['ownerName'] ?? '').toString().contains(_q);
+
+       if (!matchesSearch) return false;
+
+       if (d['status'] == 'rejected') {
+       final hasNewerRequest = all.any((other) {
+       if (other.id == d.id ||
+           other['ownerUid'] != d['ownerUid']) {
+         return false;
+        }
+
+       final currentTime = d['createdAt'] as Timestamp?;
+       final otherTime = other['createdAt'] as Timestamp?;
+
+       return otherTime != null &&
+          (currentTime == null ||
+              otherTime.compareTo(currentTime) > 0);
+        });
+
+      if (hasNewerRequest) return false;
+    }
+
+    return true;
+    }).toList();
+
         return ListView(
           padding: const EdgeInsets.all(20),
           children: [
@@ -192,14 +218,18 @@ class _SpecialistHomeState extends State<SpecialistHome> {
                 child: Text('اضغط «ربط حساب جديد» وأدخل بريد صاحب الحساب',
                     textAlign: TextAlign.center, style: TextStyle(fontSize: 14, color: muted)),
               ),
-            ...docs.map((d) {
-              final accepted = d['status'] == 'accepted';
-              final name = d['ownerName'] ?? '';
-              return listRow(
-                onTap: accepted
-                    ? () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => UserPage(link: d.reference, name: name, ownerUid: d['ownerUid'])))
-                    : null,
+           ...docs.map((d) {
+           final accepted = d['status'] == 'accepted';
+           final rejected = d['status'] == 'rejected';
+           final name = d['ownerName'] ?? '';
+
+           return listRow(
+           onTap: accepted
+           ? () => Navigator.push(context, MaterialPageRoute(
+            builder: (_) => UserPage(link: d.reference, name: name, ownerUid: d['ownerUid'])))
+           : rejected
+              ? () => _rejectedDialog(context, d.reference, name)
+            : null,
                 child: Row(children: [
                   avatar(name),
                   const SizedBox(width: 12),
@@ -218,7 +248,68 @@ class _SpecialistHomeState extends State<SpecialistHome> {
       },
     );
   }
+    Future<void> _rejectedDialog(
+    BuildContext context,
+    DocumentReference link,
+    String name,
+  ) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: const Text(
+          'طلب ربط مرفوض',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            color: waslPurple,
+          ),
+        ),
+        content: Text(
+          'تم رفض طلب الربط مع $name. '
+          'هل ترغب في الاحتفاظ بالطلب أو حذفه نهائيًا؟',
+          style: const TextStyle(
+            fontSize: 14,
+            color: muted,
+            height: 1.6,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(
+              'الاحتفاظ',
+              style: TextStyle(color: waslPurple),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              await link.delete();
 
+              if (ctx.mounted) {
+                Navigator.pop(ctx);
+              }
+            },
+            style: TextButton.styleFrom(
+              backgroundColor: const Color(0xFFFBD5D5),
+              foregroundColor: const Color(0xFFB3261E),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            child: const Text(
+              'حذف نهائي',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
   Future<void> _request(BuildContext context) async {
     final email = TextEditingController();
     String msg = '';

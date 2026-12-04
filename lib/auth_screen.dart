@@ -291,7 +291,7 @@ class _AuthScreenState extends State<AuthScreen> {
             fieldBd, lavender, 'signup'),
         const SizedBox(width: 70),
         card('المختص', 'إدارة حسابات المستخدمين', Icons.medical_services_rounded,
-            const Color(0xFF4A4458), fieldBg, 'spec'),
+          fieldBd, lavender, 'spec'),
       ]),
       const SizedBox(height: 44),
       TextButton(
@@ -341,9 +341,10 @@ class _AuthScreenState extends State<AuthScreen> {
     }[_screen]!;
 
     final link = {
-      'login': ('ليس لديك حساب؟ أنشئ حسابًا', 'type'),
-      'signup': ('لديك حساب بالفعل؟ سجّل الدخول', 'login'),
-      'forgot': ('العودة إلى تسجيل الدخول', 'login'),
+  'login': ('ليس لديك حساب؟ أنشئ حسابًا', 'type'),
+  'signup': ('لديك حساب بالفعل؟ سجّل الدخول', 'login'),
+  'spec': ('لديك حساب بالفعل؟ سجّل الدخول', 'login'),
+  'forgot': ('العودة إلى تسجيل الدخول', 'login'),
     }[_screen];
 
     final cardTitle = {'login': 'تسجيل الدخول', 'forgot': 'استعادة الحساب'}[_screen];
@@ -353,11 +354,16 @@ class _AuthScreenState extends State<AuthScreen> {
         const SizedBox(height: 6),
         const Text('من سيدير الحساب؟', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: waslPurple)),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: _mgr('self', 'أنا المستخدم', 'أدير حسابي بنفسي', Icons.person_rounded)),
-          const SizedBox(width: 12),
-          Expanded(child: _mgr('guardian', 'مرافق أو ولي أمر', 'أدير الحساب لشخص آخر', Icons.people_rounded)),
-        ]),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _mgr('self', 'أنا المستخدم', 'أدير حسابي بنفسي', Icons.person_rounded)),
+              const SizedBox(width: 12),
+              Expanded(child: _mgr('guardian', 'مرافق أو ولي أمر', 'أدير الحساب لشخص آخر', Icons.people_rounded)),
+            ],
+          ),
+        ),
         const SizedBox(height: 18),
       ],
       if (cardTitle != null) ...[

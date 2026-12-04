@@ -41,9 +41,10 @@ class LinkService {
         .where('ownerUid', isEqualTo: owner.id)
         .get();
 
-    if (exists.docs.isNotEmpty) {
-      return LinkRequestResult.alreadyRequested;
-    }
+    if (exists.docs.any((doc) =>
+    doc.data()['status'] != 'rejected')) {
+   return LinkRequestResult.alreadyRequested;
+   }
 
     await db.collection('links').add({
       'specialistUid': specialistUid,
