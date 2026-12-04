@@ -159,7 +159,48 @@ void main() {
 
     expect(link.data()?['status'], 'rejected');
   });
-  
+  test('TC-05: Resend linking request after rejection', () async {
+  // Arrange
+  await db.collection('users').doc('user1').set({
+    'email': 'user@test.com',
+    'name': 'Test User',
+    'role': 'owner',
+  });
+
+  await db.collection('links').doc('link1').set({
+    'specialistUid': 'specialist1',
+    'specialistName': 'Test Specialist',
+    'ownerUid': 'user1',
+    'ownerName': 'Test User',
+    'status': 'rejected',
+    'hiddenWords': [],
+  });
+
+  final result = await service.send(
+    email: 'user@test.com',
+    specialistUid: 'specialist1',
+    specialistName: 'Test Specialist',
+  );
+
+  expect(result, LinkRequestResult.sent);
+
+  final links = await db.collection('links').get();
+
+  expect(links.docs.length, 2);
+
+  final pendingLinks = links.docs.where(
+    (doc) => doc.data()['status'] == 'pending',
+  );
+
+  expect(pendingLinks.length, 1);
+  expect(pendingLinks.first.data()['ownerUid'], 'user1');
+  expect(pendingLinks.first.data()['specialistUid'], 'specialist1');
+
+  final oldRequest =
+      await db.collection('links').doc('link1').get();
+
+  expect(oldRequest.data()!['status'], 'rejected');
+});
 
 });
 }
