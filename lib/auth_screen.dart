@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'theme.dart';
+import 'auth_service.dart';
 
 const authBg = Color(0xFFFBF8F1);
 const cardBg = Color(0xFFFFFEFB);
@@ -110,12 +111,17 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
-  String _screen = 'type';
+   String _screen = 'type';
   String _manager = 'self';
   final Map<String, TextEditingController> _c = {};
   final Set<String> _showPw = {};
   String _err = '', _ok = '';
   bool _loading = false;
+
+  late final AuthService _authService = AuthService(
+    FirebaseAuth.instance,
+    FirebaseFirestore.instance,
+  );
 
   TextEditingController _ctl(String k) => _c.putIfAbsent(k, () => TextEditingController());
   String _v(String k) => _ctl(k).text.trim();
@@ -129,7 +135,7 @@ class _AuthScreenState extends State<AuthScreen> {
         }
       });
 
-  bool _emailOk(String e) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e);
+   bool _emailOk(String e) => _authService.isValidEmail(e);
 
   String _authMsg(FirebaseAuthException e) {
     switch (e.code) {
@@ -160,48 +166,55 @@ class _AuthScreenState extends State<AuthScreen> {
     if (mounted) setState(() => _loading = false);
   }
 
-  String? _validateSignup(bool spec) {
-    final keys = spec ? ['name', 'user', 'email', 'pw', 'pw2'] : ['name', 'email', 'pw', 'pw2'];
-    if (keys.any((k) => _v(k).isEmpty)) return 'يرجى تعبئة جميع الحقول.';
-    if (!_emailOk(_v('email'))) return 'يرجى إدخال بريد إلكتروني صحيح.';
-    if (_v('pw').length < 6) return 'يجب أن تتكون كلمة المرور من 6 أحرف على الأقل.';
-    if (_v('pw') != _v('pw2')) return 'كلمتا المرور غير متطابقتين.';
-    return null;
+  
+String? _validateSignup(bool spec) {
+  return _authService.validateSignup(
+    name: _v('name'),
+    email: _v('email'),
+    password: _v('pw'),
+    confirmPassword: _v('pw2'),
+  );
+}
+
+Future<void> _signup(bool spec) async {
+  final bad = _validateSignup(spec);
+
+  if (bad != null) {
+    return setState(() => _err = bad);
   }
 
-  Future<void> _signup(bool spec) async {
-    final bad = _validateSignup(spec);
-    if (bad != null) return setState(() => _err = bad);
-    await _run(() async {
-      final cred = await FirebaseAuth.instance
-          .createUserWithEmailAndPassword(email: _v('email'), password: _v('pw'));
-      await FirebaseFirestore.instance.collection('users').doc(cred.user!.uid).set({
-        'name': _v('name'),
-        'email': _v('email'),
-        'role': spec ? 'specialist' : 'owner',
-        if (spec) 'username': _v('user'),
-        if (!spec) 'manager': _manager,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-      await cred.user!.sendEmailVerification();
-    });
+  await _run(() async {
+    await _authService.signup(
+      name: _v('name'),
+      email: _v('email'),
+      password: _v('pw'),
+      confirmPassword: _v('pw2'),
+      spec: spec,
+      manager: _manager,
+    );
+  });
+}
+
+
+  
+Future<void> _login() async {
+  final bad = _authService.validateLogin(
+    email: _v('id'),
+    password: _v('pw'),
+  );
+
+  if (bad != null) {
+    return setState(() => _err = bad);
   }
 
-  Future<void> _login() async {
-    if (_v('id').isEmpty || _v('pw').isEmpty) {
-      return setState(() => _err = 'يرجى إدخال البريد الإلكتروني وكلمة المرور.');
-    }
-    await _run(() async {
-      var email = _v('id');
-      if (!email.contains('@')) {
-        final q = await FirebaseFirestore.instance.collection('users')
-            .where('username', isEqualTo: email).limit(1).get();
-        if (q.docs.isEmpty) throw FirebaseAuthException(code: 'user-not-found');
-        email = q.docs.first['email'];
-      }
-      await FirebaseAuth.instance.signInWithEmailAndPassword(email: email, password: _v('pw'));
-    });
-  }
+  await _run(() async {
+    await _authService.login(
+      email: _v('id'),
+      password: _v('pw'),
+    );
+  });
+}
+
 
   Future<void> _forgot() async {
     if (!_emailOk(_v('email'))) return setState(() => _err = 'يرجى إدخال بريد إلكتروني صحيح.');
@@ -305,18 +318,17 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget _form() {
     final fields = <String, List<_Field>>{
       'login': [
-        const _Field('id', 'البريد الإلكتروني أو اسم المستخدم', 'example@email.com', ltr: true),
+        const _Field('id', 'البريد الإلكتروني ', 'example@email.com', ltr: true),
         const _Field('pw', 'كلمة المرور', 'أدخل كلمة المرور', password: true),
       ],
       'signup': [
-        const _Field('name', 'اسم المستخدم الظاهر', 'مثال: سارة'),
+        const _Field('name', 'اسم المستخدم ', 'مثال: سارة'),
         const _Field('email', 'البريد الإلكتروني', 'example@email.com', ltr: true),
         const _Field('pw', 'كلمة المرور', '6 أحرف على الأقل', password: true),
         const _Field('pw2', 'تأكيد كلمة المرور', 'أعد إدخال كلمة المرور', password: true),
       ],
       'spec': [
         const _Field('name', 'الاسم الكامل', 'الاسم كما ترغب في ظهوره'),
-        const _Field('user', 'اسم المستخدم', 'مثال: user123', ltr: true),
         const _Field('email', 'البريد الإلكتروني', 'example@email.com', ltr: true),
         const _Field('pw', 'كلمة المرور', 'أدخل كلمة المرور', password: true),
         const _Field('pw2', 'تأكيد كلمة المرور', 'أعد إدخال كلمة المرور', password: true),
